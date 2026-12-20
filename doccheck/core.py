@@ -81,13 +81,16 @@ def is_complete_example(tree: ast.Module) -> bool:
     return any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in tree.body)
 
 
-def check_file(path: Path) -> tuple[list[Problem], int, int]:
-    """Check one Markdown file. Returns (problems, blocks checked, blocks skipped)."""
+def check_file(path: Path, ignore: set[str] = frozenset()) -> tuple[list[Problem], int, int]:
+    """Check one Markdown file. Returns (problems, blocks checked, blocks skipped).
+
+    Names in `ignore` (e.g. placeholders like `output_dir`) are never reported.
+    """
     problems = []
     checked = skipped = 0
     # Docs often split one example across several blocks, so names defined in
     # earlier blocks on the same page count as defined in later ones.
-    known: set[str] = set()
+    known: set[str] = set(ignore)
     for block in extract_blocks(path):
         try:
             tree = ast.parse(block.code)
@@ -120,14 +123,14 @@ def check_file(path: Path) -> tuple[list[Problem], int, int]:
     return problems, checked, skipped
 
 
-def check_paths(paths: list[Path]) -> tuple[list[Problem], int, int]:
+def check_paths(paths: list[Path], ignore: set[str] = frozenset()) -> tuple[list[Problem], int, int]:
     """Check every .md file under the given files or folders."""
     files = []
     for p in paths:
         files.extend(sorted(p.rglob("*.md")) if p.is_dir() else [p])
     all_problems, total_checked, total_skipped = [], 0, 0
     for f in files:
-        problems, checked, skipped = check_file(f)
+        problems, checked, skipped = check_file(f, ignore)
         all_problems += problems
         total_checked += checked
         total_skipped += skipped

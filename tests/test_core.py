@@ -54,3 +54,17 @@ def test_invalid_python_is_skipped(tmp_path):
     path = write(tmp_path, "```py\nimport os\n>>> this is not python\n```\n")
     problems, checked, skipped = check_file(path)
     assert problems == [] and checked == 0 and skipped == 1
+
+
+
+def test_ignored_names_are_not_reported(tmp_path):
+    path = write(
+        tmp_path,
+        "```py\nfrom diffusers import DiffusionPipeline\n"
+        "pipeline = DiffusionPipeline.from_pretrained(output_dir)\n```\n",
+    )
+    problems, _, _ = check_file(path)
+    assert len(problems) == 1  # output_dir is reported by default
+
+    problems, _, _ = check_file(path, ignore={"output_dir"})
+    assert problems == []
