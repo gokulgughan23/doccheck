@@ -3,6 +3,7 @@
 import ast
 import difflib
 import re
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -93,7 +94,9 @@ def check_file(path: Path, ignore: set[str] = frozenset()) -> tuple[list[Problem
     known: set[str] = set(ignore)
     for block in extract_blocks(path):
         try:
-            tree = ast.parse(block.code)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)  # e.g. "\." in docs strings
+                tree = ast.parse(block.code)
         except SyntaxError:
             skipped += 1  # not valid Python: pseudo-code, shell output, etc.
             continue
@@ -110,10 +113,15 @@ def check_file(path: Path, ignore: set[str] = frozenset()) -> tuple[list[Problem
                     continue
                 seen.add(name)
                 line = block.start_line + msg.lineno - 1
+                if name in here:
+                    # Defined later in the same block: used before assignment
+                    problems.append(Problem(path, line, f"'{name}' is used before it is defined"))
+                    continue
                 text = msg.message % msg.message_args
                 # Suggest a defined name that looks similar (e.g. pipe -> pipeline)
-                close = difflib.get_close_matches(name, here | known, n=1, cutoff=0.8)
-                close = close or sorted(n for n in here | known if n.startswith(name) and len(name) >= 3)
+                candidates = (here | known) - {name}
+                close = difflib.get_close_matches(name, candidates, n=1, cutoff=0.8)
+                close = close or sorted(n for n in candidates if n.startswith(name) and len(name) >= 3)
                 if close:
                     text += f" (did you mean '{close[0]}'?)"
                 problems.append(Problem(path, line, text))
@@ -127,7 +135,8 @@ def check_paths(paths: list[Path], ignore: set[str] = frozenset()) -> tuple[list
     """Check every .md file under the given files or folders."""
     files = []
     for p in paths:
-        files.extend(sorted(p.rglob("*.md")) if p.is_dir() else [p])
+        # is_file() skips broken symlinks, which would otherwise crash
+        files.extend(sorted(f for f in p.rglob("*.md") if f.is_file()) if p.is_dir() else [p])
     all_problems, total_checked, total_skipped = [], 0, 0
     for f in files:
         problems, checked, skipped = check_file(f, ignore)

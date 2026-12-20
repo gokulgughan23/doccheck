@@ -56,7 +56,6 @@ def test_invalid_python_is_skipped(tmp_path):
     assert problems == [] and checked == 0 and skipped == 1
 
 
-
 def test_ignored_names_are_not_reported(tmp_path):
     path = write(
         tmp_path,
@@ -68,3 +67,13 @@ def test_ignored_names_are_not_reported(tmp_path):
 
     problems, _, _ = check_file(path, ignore={"output_dir"})
     assert problems == []
+
+
+def test_used_before_defined(tmp_path):
+    path = write(
+        tmp_path,
+        "```py\nimport torch\nprint(mask)\nmask = torch.ones(2)\n```\n",
+    )
+    problems, _, _ = check_file(path)
+    assert len(problems) == 1
+    assert problems[0].message == "'mask' is used before it is defined"
